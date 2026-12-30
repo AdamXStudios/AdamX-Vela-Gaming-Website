@@ -1,0 +1,1211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.email.size() <= 320;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function ownEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isOwner() {
+      return isVerified()
+        && (request.auth.token.email.lower() == 'adamfavipad@gmail.com'
+          || request.auth.token.email.lower() == '516749@bsd48.org');
+    }
+
+    function isOwnerKey(key) {
+      return key == 'adamfavipad_gmail_com' || key == '516749_bsd48_org';
+    }
+
+    function isBootstrappedAdmin() {
+      return isOwner();
+    }
+
+    function isAdmin() {
+      return isOwner()
+        || (isVerified()
+          && exists(/databases/$(database)/documents/admins/$(ownEmailKey()))
+          && get(/databases/$(database)/documents/admins/$(ownEmailKey())).data.role == 'admin');
+    }
+
+    function isModerator() {
+      return isAdmin()
+        || (isVerified()
+          && exists(/databases/$(database)/documents/admins/$(ownEmailKey()))
+          && get(/databases/$(database)/documents/admins/$(ownEmailKey())).data.role == 'moderator');
+    }
+
+    function isTargetAdminKey(key) {
+      return isOwnerKey(key)
+        || (exists(/databases/$(database)/documents/admins/$(key))
+          && get(/databases/$(database)/documents/admins/$(key)).data.role == 'admin')
+        || (exists(/databases/$(database)/documents/users/$(key))
+          && get(/databases/$(database)/documents/users/$(key)).data.role == 'admin');
+    }
+
+    function isValidEmailStr(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 320
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isChatUnlocked() {
+      return !exists(/databases/$(database)/documents/chatConfig/global)
+        || get(/databases/$(database)/documents/chatConfig/global).data.locked == false;
+    }
+
+    function isNotChatSanctioned(userKey) {
+      return !exists(/databases/$(database)/documents/chatSanctions/$(userKey))
+        || (get(/databases/$(database)/documents/chatSanctions/$(userKey)).data.type == 'mute'
+          && get(/databases/$(database)/documents/chatSanctions/$(userKey)).data.expiresAt > 0
+          && get(/databases/$(database)/documents/chatSanctions/$(userKey)).data.expiresAt <= request.time.toMillis());
+    }
+
+    function isAllowedInChat(userKey) {
+      return (isBootstrappedAdmin() && userKey == 'adamfavipad_gmail_com')
+        || (userKey != 'adamfavipad_gmail_com'
+          && ((exists(/databases/$(database)/documents/whitelist/$(userKey))
+              && get(/databases/$(database)/documents/whitelist/$(userKey)).data.active == true)
+            || (exists(/databases/$(database)/documents/siteConfig/settings)
+              && get(/databases/$(database)/documents/siteConfig/settings).data.requireWhitelist == false)));
+    }
+
+    // --- Validation Blueprints (Pillar 2 & Pillar 5) ---
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'grantedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidEmailStr(data.email)
+        && data.role in ['admin', 'moderator']
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 320
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhitelistDoc(data) {
+      return data.keys().hasAll(['email', 'displayName', 'note', 'active', 'addedBy', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'note', 'active', 'addedBy', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && isValidEmailStr(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.note is string && data.note.size() <= 300
+        && data.active is bool
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
+        && isValidEmailStr(data.addedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBansMap(bans) {
+      return bans is map
+        && bans.keys().hasAll(['search', 'games', 'apps', 'history', 'settings', 'full'])
+        && bans.keys().hasOnly(['search', 'games', 'apps', 'history', 'settings', 'full'])
+        && bans.search is bool
+        && bans.games is bool
+        && bans.apps is bool
+        && bans.history is bool
+        && bans.settings is bool
+        && bans.full is bool;
+    }
+
+    function isValidUserDoc(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'whitelisted', 'bans',
+          'banReason', 'banExpiresAt', 'online', 'currentSection',
+          'lastActivity', 'lastActiveAt', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'whitelisted', 'bans',
+          'banReason', 'banExpiresAt', 'online', 'currentSection',
+          'lastActivity', 'lastActiveAt', 'joinedAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidEmailStr(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.role in ['viewer', 'moderator', 'admin']
+        && data.whitelisted is bool
+        && isValidBansMap(data.bans)
+        && data.banReason is string && data.banReason.size() <= 400
+        && data.banExpiresAt is number && data.banExpiresAt >= 0
+        && data.online is bool
+        && data.currentSection is string && data.currentSection.size() <= 64
+        && data.lastActivity is string && data.lastActivity.size() <= 180
+        && data.lastActiveAt is timestamp
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['enabled', 'message', 'style', 'linkText', 'linkUrl', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['enabled', 'message', 'style', 'linkText', 'linkUrl', 'updatedBy', 'updatedAt'])
+        && data.enabled is bool
+        && data.message is string && data.message.size() <= 400
+        && data.style in ['info', 'warning', 'urgent']
+        && data.linkText is string && data.linkText.size() <= 80
+        && data.linkUrl is string && data.linkUrl.size() <= 400
+        && data.updatedBy is string && data.updatedBy.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUpdateEntry(data) {
+      return data.keys().hasAll([
+          'title', 'version', 'dateLabel', 'description', 'category',
+          'pinned', 'published', 'authorUid', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'version', 'dateLabel', 'description', 'category',
+          'pinned', 'published', 'authorUid', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 40
+        && data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && data.category in ['feature', 'fix', 'security', 'announcement', 'games']
+        && data.pinned is bool
+        && data.published is bool
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'category', 'actorUid', 'actorEmail', 'targetEmail', 'details', 'createdAt'])
+        && data.keys().hasOnly(['action', 'category', 'actorUid', 'actorEmail', 'targetEmail', 'details', 'createdAt'])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.category in ['whitelist', 'ban', 'role', 'announcement', 'update', 'config', 'appeal', 'strike']
+        && isValidId(data.actorUid)
+        && isValidEmailStr(data.actorEmail)
+        && data.targetEmail is string && data.targetEmail.size() <= 320
+        && data.details is string && data.details.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'requireWhitelist', 'maintenanceMode', 'maintenanceMessage',
+          'allowBrowser', 'allowGames', 'allowApps', 'allowHistory',
+          'allowSettings', 'allowAppeals', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requireWhitelist', 'maintenanceMode', 'maintenanceMessage',
+          'allowBrowser', 'allowGames', 'allowApps', 'allowHistory',
+          'allowSettings', 'allowAppeals', 'updatedBy', 'updatedAt'
+        ])
+        && data.requireWhitelist is bool
+        && data.maintenanceMode is bool
+        && data.maintenanceMessage is string && data.maintenanceMessage.size() <= 400
+        && data.allowBrowser is bool
+        && data.allowGames is bool
+        && data.allowApps is bool
+        && data.allowHistory is bool
+        && data.allowSettings is bool
+        && data.allowAppeals is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFilterList(arr) {
+      return arr is list
+        && arr.size() <= 100
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    function isValidDomainFilterConfig(data) {
+      return data.keys().hasAll(['blockedDomains', 'blockedKeywords', 'blockMessage', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['blockedDomains', 'blockedKeywords', 'blockMessage', 'updatedBy', 'updatedAt'])
+        && isValidFilterList(data.blockedDomains)
+        && isValidFilterList(data.blockedKeywords)
+        && data.blockMessage is string && data.blockMessage.size() <= 300
+        && data.updatedBy is string && data.updatedBy.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpotlightConfig(data) {
+      return data.keys().hasAll(['items', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['items', 'updatedBy', 'updatedAt'])
+        && data.items is list
+        && data.items.size() <= 12
+        && (data.items.size() == 0 || (data.items[0] is map && data.items[0].title is string && data.items[0].url is string))
+        && data.updatedBy is string && data.updatedBy.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppeal(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'kind', 'message',
+          'status', 'resolutionNote', 'resolvedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'kind', 'message',
+          'status', 'resolutionNote', 'resolvedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidEmailStr(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.kind in ['whitelist_request', 'ban_appeal']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 800
+        && data.status in ['open', 'approved', 'dismissed']
+        && data.resolutionNote is string && data.resolutionNote.size() <= 400
+        && data.resolvedBy is string && data.resolvedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatConfig(data) {
+      return data.keys().hasAll(['locked', 'slowModeSeconds', 'bannedWords', 'autoModAction', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'locked', 'slowModeSeconds', 'bannedWords', 'autoModAction',
+          'aiAutoModEnabled', 'aiAutoModSensitivity', 'aiAutoModAutoMute', 'aiAutoModCustomRules',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.locked is bool
+        && data.slowModeSeconds in [0, 5, 15, 30]
+        && isValidFilterList(data.bannedWords)
+        && data.autoModAction in ['censor', 'block']
+        && (!('aiAutoModEnabled' in data) || data.aiAutoModEnabled is bool)
+        && (!('aiAutoModSensitivity' in data) || data.aiAutoModSensitivity in ['relaxed', 'balanced', 'strict'])
+        && (!('aiAutoModAutoMute' in data) || data.aiAutoModAutoMute is bool)
+        && (!('aiAutoModCustomRules' in data) || (data.aiAutoModCustomRules is string && data.aiAutoModCustomRules.size() <= 400))
+        && data.updatedBy is string && data.updatedBy.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatReplyTo(reply) {
+      return reply is map
+        && reply.keys().hasAll(['messageId', 'userKey', 'username', 'role', 'text'])
+        && reply.keys().hasOnly(['messageId', 'userKey', 'username', 'role', 'text'])
+        && isValidId(reply.messageId)
+        && isValidId(reply.userKey)
+        && reply.username is string && reply.username.size() >= 1 && reply.username.size() <= 120
+        && reply.role in ['Owner', 'Admin', 'Mod', 'User']
+        && reply.text is string && reply.text.size() >= 1 && reply.text.size() <= 240;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'channelId', 'userKey', 'email', 'username', 'role', 'text',
+          'pinned', 'isAdminHighlight', 'isSystemAlert', 'censored', 'warned',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'channelId', 'userKey', 'email', 'username', 'role', 'text',
+          'pinned', 'isAdminHighlight', 'isSystemAlert', 'censored', 'warned',
+          'replyTo', 'createdAt', 'updatedAt'
+        ])
+        && data.channelId in ['general', 'support', 'staff-only']
+        && isValidId(data.userKey)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 320
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 120
+        && data.role in ['Owner', 'Admin', 'Mod', 'User']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.pinned is bool
+        && data.isAdminHighlight is bool
+        && data.isSystemAlert is bool
+        && data.censored is bool
+        && data.warned is bool
+        && (!('replyTo' in data) || isValidChatReplyTo(data.replyTo))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatSanction(data) {
+      return data.keys().hasAll([
+          'userKey', 'email', 'username', 'type', 'durationLabel',
+          'expiresAt', 'reason', 'issuedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userKey', 'email', 'username', 'type', 'durationLabel',
+          'expiresAt', 'reason', 'issuedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userKey)
+        && isValidEmailStr(data.email)
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 120
+        && data.type in ['mute', 'ban']
+        && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 40
+        && data.expiresAt is number && data.expiresAt >= 0
+        && data.reason is string && data.reason.size() <= 300
+        && data.issuedBy is string && data.issuedBy.size() >= 1 && data.issuedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatModLog(data) {
+      return data.keys().hasAll(['action', 'target', 'detail', 'actor', 'actorUid', 'severity', 'createdAt'])
+        && data.keys().hasOnly(['action', 'target', 'detail', 'actor', 'actorUid', 'severity', 'createdAt'])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 160
+        && data.detail is string && data.detail.size() <= 400
+        && data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 120
+        && isValidId(data.actorUid)
+        && data.severity in ['info', 'warning', 'danger']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffGrant(data) {
+      return data.keys().hasAll(['email', 'role', 'active', 'verifiedBy', 'verifiedAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'role', 'active', 'verifiedBy', 'verifiedAt', 'updatedAt'])
+        && isValidEmailStr(data.email)
+        && data.role in ['admin', 'moderator']
+        && data.active is bool
+        && isValidEmailStr(data.verifiedBy)
+        && data.verifiedBy in ['adamfavipad@gmail.com', '516749@bsd48.org']
+        && data.verifiedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollOption(opt) {
+      return opt is map
+        && opt.keys().hasAll(['id', 'label'])
+        && opt.keys().hasOnly(['id', 'label'])
+        && isValidId(opt.id)
+        && opt.id.size() <= 32
+        && opt.label is string
+        && opt.label.size() >= 1
+        && opt.label.size() <= 100;
+    }
+
+    function isValidPollOptions(opts) {
+      return opts is list
+        && opts.size() >= 2
+        && opts.size() <= 6
+        && isValidPollOption(opts[0])
+        && isValidPollOption(opts[1]);
+    }
+
+    function isValidPollFollowUpQuestion(q) {
+      return q is map
+        && q.keys().hasAll(['id', 'prompt', 'showForOptionId', 'required'])
+        && q.keys().hasOnly(['id', 'prompt', 'showForOptionId', 'required'])
+        && isValidId(q.id)
+        && q.id.size() <= 32
+        && q.prompt is string
+        && q.prompt.size() >= 3
+        && q.prompt.size() <= 180
+        && isValidId(q.showForOptionId)
+        && q.showForOptionId.size() <= 32
+        && q.required is bool;
+    }
+
+    function isValidPollFollowUpQuestions(qs) {
+      return qs is list
+        && qs.size() <= 4
+        && (qs.size() == 0 || isValidPollFollowUpQuestion(qs[0]));
+    }
+
+    function isValidPollDoc(data) {
+      return data.keys().hasAll([
+          'question', 'description', 'category', 'options', 'status',
+          'pinned', 'allowVoteChange', 'closesAt', 'createdByUid',
+          'createdByName', 'createdByRole', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'question', 'description', 'category', 'options', 'followUpQuestions', 'status',
+          'pinned', 'allowVoteChange', 'closesAt', 'createdByUid',
+          'createdByName', 'createdByRole', 'createdAt', 'updatedAt'
+        ])
+        && data.question is string && data.question.size() >= 3 && data.question.size() <= 200
+        && data.description is string && data.description.size() <= 300
+        && data.category in ['general', 'games', 'features', 'community']
+        && isValidPollOptions(data.options)
+        && (!('followUpQuestions' in data) || isValidPollFollowUpQuestions(data.followUpQuestions))
+        && data.status in ['open', 'closed']
+        && data.pinned is bool
+        && data.allowVoteChange is bool
+        && data.closesAt is number && data.closesAt >= 0
+        && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdByRole in ['Admin', 'Mod']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollVote(data) {
+      return data.keys().hasAll(['pollId', 'voterKey', 'optionId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['pollId', 'voterKey', 'optionId', 'createdAt', 'updatedAt'])
+        && isValidId(data.pollId)
+        && isValidId(data.voterKey)
+        && isValidId(data.optionId) && data.optionId.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollFeedbackItem(item) {
+      return item is map
+        && item.keys().hasAll(['questionId', 'prompt', 'answer'])
+        && item.keys().hasOnly(['questionId', 'prompt', 'answer'])
+        && isValidId(item.questionId)
+        && item.questionId.size() <= 32
+        && item.prompt is string
+        && item.prompt.size() >= 3
+        && item.prompt.size() <= 180
+        && item.answer is string
+        && item.answer.size() <= 600;
+    }
+
+    function isValidPollFeedbackResponses(arr) {
+      return arr is list
+        && arr.size() <= 4
+        && (arr.size() == 0 || isValidPollFeedbackItem(arr[0]));
+    }
+
+    function isValidPollFeedback(data) {
+      return data.keys().hasAll(['pollId', 'voterKey', 'voterName', 'optionId', 'responses', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['pollId', 'voterKey', 'voterName', 'optionId', 'responses', 'createdAt', 'updatedAt'])
+        && isValidId(data.pollId)
+        && isValidId(data.voterKey)
+        && data.voterName is string && data.voterName.size() <= 120
+        && isValidId(data.optionId) && data.optionId.size() <= 32
+        && isValidPollFeedbackResponses(data.responses)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isPollOpen(pollId) {
+      return exists(/databases/$(database)/documents/polls/$(pollId))
+        && get(/databases/$(database)/documents/polls/$(pollId)).data.status == 'open'
+        && (get(/databases/$(database)/documents/polls/$(pollId)).data.closesAt == 0
+          || get(/databases/$(database)/documents/polls/$(pollId)).data.closesAt > request.time.toMillis());
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'ticketNumber', 'userKey', 'userName', 'category', 'urgency',
+          'accountOrItem', 'summary', 'status', 'escalatedToHuman',
+          'escalationReason', 'assignedStaffUid', 'assignedStaffName',
+          'nextSteps', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketNumber', 'userKey', 'userName', 'category', 'urgency',
+          'accountOrItem', 'summary', 'status', 'escalatedToHuman',
+          'escalationReason', 'assignedStaffUid', 'assignedStaffName',
+          'nextSteps', 'createdAt', 'updatedAt'
+        ])
+        && data.ticketNumber is string
+        && data.ticketNumber.size() >= 4
+        && data.ticketNumber.size() <= 24
+        && data.ticketNumber.matches('^[A-Z0-9_\\-]+$')
+        && isValidId(data.userKey)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.category in ['proxy_site', 'games', 'account_whitelist', 'stealth_setup', 'chat_polls', 'bug_report', 'other']
+        && data.urgency in ['low', 'normal', 'high', 'urgent']
+        && data.accountOrItem is string && data.accountOrItem.size() <= 240
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 800
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.escalatedToHuman is bool
+        && data.escalationReason is string && data.escalationReason.size() <= 300
+        && data.assignedStaffUid is string && data.assignedStaffUid.size() <= 128
+        && (data.assignedStaffUid == '' || isValidId(data.assignedStaffUid))
+        && data.assignedStaffName is string && data.assignedStaffName.size() <= 120
+        && data.nextSteps is string && data.nextSteps.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['ticketId', 'senderType', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ticketId', 'senderType', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && isValidId(data.ticketId)
+        && data.senderType in ['user', 'bot', 'staff', 'system']
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderRole in ['User', 'Bot', 'Mod', 'Admin']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCopyStrikeTask(t) {
+      return t is map
+        && t.keys().hasAll(['id', 'label', 'required'])
+        && t.keys().hasOnly(['id', 'label', 'required'])
+        && isValidId(t.id) && t.id.size() <= 32
+        && t.label is string && t.label.size() >= 1 && t.label.size() <= 200
+        && t.required is bool;
+    }
+
+    function isValidCopyStrikeTasks(tasks) {
+      return tasks is list
+        && tasks.size() >= 1
+        && tasks.size() <= 8
+        && isValidCopyStrikeTask(tasks[0]);
+    }
+
+    function isValidCompletedTaskIds(arr) {
+      return arr is list
+        && arr.size() <= 8
+        && (arr.size() == 0 || (isValidId(arr[0]) && arr[0].size() <= 32));
+    }
+
+    function isValidCopyStrike(data) {
+      return data.keys().hasAll([
+          'emailKey', 'email', 'displayName', 'strikeCount', 'violationType',
+          'reason', 'leakLocation', 'adminNotes', 'enforcementMode', 'status',
+          'requiredTasks', 'completedTaskIds', 'deletionProof', 'sharedWithNote',
+          'pledgeText', 'agreedToTerms', 'submittedAt', 'adminFeedback',
+          'issuedByEmail', 'resolvedByEmail', 'resolvedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'emailKey', 'email', 'displayName', 'strikeCount', 'violationType',
+          'reason', 'leakLocation', 'adminNotes', 'enforcementMode', 'status',
+          'requiredTasks', 'completedTaskIds', 'deletionProof', 'sharedWithNote',
+          'pledgeText', 'agreedToTerms', 'submittedAt', 'adminFeedback',
+          'issuedByEmail', 'resolvedByEmail', 'resolvedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.emailKey)
+        && isValidEmailStr(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.strikeCount is number && data.strikeCount >= 1 && data.strikeCount <= 100
+        && data.violationType in ['about_blank_script', 'cloak_bookmarklet', 'private_link_share', 'custom_copy_violation']
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500
+        && data.leakLocation is string && data.leakLocation.size() <= 200
+        && data.adminNotes is string && data.adminNotes.size() <= 600
+        && data.enforcementMode in ['lockout', 'warning']
+        && data.status in ['active', 'pending_review', 'revision_requested', 'resolved']
+        && isValidCopyStrikeTasks(data.requiredTasks)
+        && isValidCompletedTaskIds(data.completedTaskIds)
+        && data.deletionProof is string && data.deletionProof.size() <= 1000
+        && data.sharedWithNote is string && data.sharedWithNote.size() <= 500
+        && data.pledgeText is string && data.pledgeText.size() <= 100
+        && data.agreedToTerms is bool
+        && data.submittedAt is number && data.submittedAt >= 0
+        && data.adminFeedback is string && data.adminFeedback.size() <= 500
+        && isValidEmailStr(data.issuedByEmail)
+        && data.resolvedByEmail is string && data.resolvedByEmail.size() <= 320
+        && (data.resolvedByEmail == '' || isValidEmailStr(data.resolvedByEmail))
+        && data.resolvedAt is number && data.resolvedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNukeDirective(data) {
+      return data.keys().hasAll([
+          'targetKey', 'targetEmail', 'targetName', 'stopAllFunctions',
+          'removeAllHtml', 'iconPack', 'scriptMode', 'forceTrapScreen',
+          'trapMessage', 'inputJammer', 'visualChaos', 'wipeLocalNonce',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'targetKey', 'targetEmail', 'targetName', 'stopAllFunctions',
+          'removeAllHtml', 'iconPack', 'scriptMode', 'forceTrapScreen',
+          'trapMessage', 'inputJammer', 'visualChaos', 'wipeLocalNonce',
+          'updatedBy', 'updatedAt'
+        ])
+        && isValidId(data.targetKey)
+        && data.targetEmail is string && data.targetEmail.size() <= 320
+        && data.targetName is string && data.targetName.size() <= 120
+        && data.stopAllFunctions is bool
+        && data.removeAllHtml is bool
+        && data.iconPack in ['none', 'skull', 'alert', 'ghost', 'ban', 'glitch', 'hidden']
+        && data.scriptMode in ['none', 'gravity_fall', 'mirror_flip', 'runaway_ui', 'scramble_text', 'dvd_drift', 'disco_pulse']
+        && data.forceTrapScreen in ['none', 'bsod', 'error_404', 'fake_update', 'terminated']
+        && data.trapMessage is string && data.trapMessage.size() <= 200
+        && data.inputJammer in ['none', 'block_typing', 'reverse_typing', 'caps_chaos', 'swap_clicks']
+        && data.visualChaos in ['none', 'upside_down', 'invert_colors', 'extreme_blur', 'earthquake', 'tiny_shrink']
+        && data.wipeLocalNonce is number && data.wipeLocalNonce >= 0 && data.wipeLocalNonce <= 1000000
+        && data.updatedBy is string && data.updatedBy.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Trusted RBAC Roles (Owner > Admin > Moderator)
+    match /admins/{emailKey} {
+      allow get: if isVerified() && isValidId(emailKey) && (emailKey == ownEmailKey() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidAdminDoc(incoming())
+        && incoming().uid == emailKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isOwner() || (isAdmin() && incoming().role == 'moderator'));
+      allow update: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidAdminDoc(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'email', 'grantedBy', 'updatedAt'])
+        && (isOwner() || (isAdmin() && existing().role != 'admin' && incoming().role != 'admin'));
+      allow delete: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && (isOwner() || (isAdmin() && existing().role != 'admin'));
+    }
+
+    // 2. Email Whitelist
+    match /whitelist/{emailKey} {
+      allow get: if isValidId(emailKey);
+      allow list: if isModerator();
+      allow create: if isAdmin()
+        && isValidId(emailKey)
+        && isValidWhitelistDoc(incoming())
+        && incoming().addedBy == request.auth.uid
+        && incoming().addedByEmail == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidWhitelistDoc(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'note', 'active', 'addedBy', 'addedByEmail', 'updatedAt'])
+        && (isOwner() || (isAdmin() && !isTargetAdminKey(emailKey)));
+      allow delete: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && (isOwner() || (isAdmin() && !isTargetAdminKey(emailKey)));
+    }
+
+    // 3. Users Directory, Granular Bans, and Live Presence
+    match /users/{userKey} {
+      allow get: if isValidId(userKey);
+      allow list: if isModerator();
+      allow create: if isValidId(userKey)
+        && isValidUserDoc(incoming())
+        && incoming().uid == userKey
+        && incoming().email.lower().replace('[^a-z0-9]', '_') == userKey
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastActiveAt == request.time
+        && (
+          (incoming().role == (isBootstrappedAdmin() && userKey == ownEmailKey() ? 'admin' : 'viewer')
+            && incoming().whitelisted == (isBootstrappedAdmin() && userKey == ownEmailKey())
+            && incoming().bans.search == false
+            && incoming().bans.games == false
+            && incoming().bans.apps == false
+            && incoming().bans.history == false
+            && incoming().bans.settings == false
+            && incoming().bans.full == false
+            && incoming().banReason == ''
+            && incoming().banExpiresAt == 0)
+          || isAdmin()
+        );
+      allow update: if isValidId(userKey)
+        && isValidUserDoc(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          (userKey != 'adamfavipad_gmail_com'
+            && incoming().lastActiveAt == request.time
+            && incoming().role == existing().role
+            && incoming().whitelisted == existing().whitelisted
+            && incoming().bans == existing().bans
+            && incoming().banReason == existing().banReason
+            && incoming().banExpiresAt == existing().banExpiresAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'online', 'currentSection', 'lastActivity', 'lastActiveAt', 'updatedAt']))
+          || (isModerator()
+            && !isOwnerKey(userKey)
+            && existing().role != 'admin'
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['bans', 'banReason', 'banExpiresAt', 'updatedAt']))
+          || (isAdmin()
+            && !isOwnerKey(userKey)
+            && existing().role != 'admin'
+            && incoming().role != 'admin'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'whitelisted', 'bans', 'banReason', 'banExpiresAt', 'online', 'currentSection', 'lastActivity', 'lastActiveAt', 'updatedAt']))
+          || (isOwner()
+            && !isOwnerKey(userKey)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'whitelisted', 'bans', 'banReason', 'banExpiresAt', 'online', 'currentSection', 'lastActivity', 'lastActiveAt', 'updatedAt']))
+          || (isOwner()
+            && userKey == ownEmailKey()
+            && incoming().role == 'admin'
+            && incoming().whitelisted == true
+            && incoming().bans == existing().bans
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'online', 'currentSection', 'lastActivity', 'lastActiveAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(userKey)
+        && !isOwnerKey(userKey)
+        && (isOwner() || (isAdmin() && existing().role != 'admin'));
+    }
+
+    // 4. Live Top Announcement Bar
+    match /announcements/{docId} {
+      allow get: if isValidId(docId) && docId == 'current';
+      allow create: if isModerator()
+        && isValidId(docId)
+        && docId == 'current'
+        && isValidAnnouncement(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isModerator()
+        && isValidId(docId)
+        && docId == 'current'
+        && isValidAnnouncement(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'message', 'style', 'linkText', 'linkUrl', 'updatedBy', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // 5. Center Update Log
+    match /updates/{updateId} {
+      allow get: if isValidId(updateId) && (existing().published == true || isModerator());
+      allow list: if existing().published == true || isModerator();
+      allow create: if isModerator()
+        && isValidId(updateId)
+        && isValidUpdateEntry(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isModerator()
+        && isValidId(updateId)
+        && isValidUpdateEntry(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'version', 'dateLabel', 'description', 'category', 'pinned', 'published', 'authorName', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(updateId);
+    }
+
+    // 6. Immutable Audit Log
+    match /auditLogs/{logId} {
+      allow get: if isModerator() && isValidId(logId);
+      allow list: if isModerator();
+      allow create: if isModerator()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().actorEmail == request.auth.token.email.lower()
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 7. Site Config
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && configId in ['settings', 'filters', 'spotlight'];
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && incoming().updatedAt == request.time
+        && (
+          (configId == 'settings' && isValidSiteSettings(incoming()))
+          || (configId == 'filters' && isValidDomainFilterConfig(incoming()))
+          || (configId == 'spotlight' && isValidSpotlightConfig(incoming()))
+        );
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && incoming().updatedAt == request.time
+        && (
+          (configId == 'settings'
+            && isValidSiteSettings(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'requireWhitelist', 'maintenanceMode', 'maintenanceMessage',
+              'allowBrowser', 'allowGames', 'allowApps', 'allowHistory',
+              'allowSettings', 'allowAppeals', 'updatedBy', 'updatedAt'
+            ]))
+          || (configId == 'filters'
+            && isValidDomainFilterConfig(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'blockedDomains', 'blockedKeywords', 'blockMessage', 'updatedBy', 'updatedAt'
+            ]))
+          || (configId == 'spotlight'
+            && isValidSpotlightConfig(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'items', 'updatedBy', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // 8. Access Requests & Ban Appeals Inbox
+    match /appeals/{appealId} {
+      allow get: if isValidId(appealId) && isModerator();
+      allow list: if isModerator();
+      allow create: if isValidId(appealId)
+        && isValidAppeal(incoming())
+        && incoming().uid == incoming().email.lower().replace('[^a-z0-9]', '_')
+        && incoming().status == 'open'
+        && incoming().resolutionNote == ''
+        && incoming().resolvedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isModerator()
+        && isValidId(appealId)
+        && isValidAppeal(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().kind == existing().kind
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'resolvedBy', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(appealId);
+    }
+
+    // 9. Public Chat Global Config (Lock Chat, Slow Mode, AI AutoMod & Word Filter)
+    match /chatConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'global';
+      allow create: if isModerator()
+        && isValidId(configId)
+        && configId == 'global'
+        && isValidChatConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isModerator()
+        && isValidId(configId)
+        && configId == 'global'
+        && isValidChatConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'locked', 'slowModeSeconds', 'bannedWords', 'autoModAction',
+          'aiAutoModEnabled', 'aiAutoModSensitivity', 'aiAutoModAutoMute', 'aiAutoModCustomRules',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 10. Real-Time Public Chat Messages (#general, #support, #staff-only)
+    match /chatMessages/{messageId} {
+      allow get: if isValidId(messageId) && (existing().channelId in ['general', 'support'] || isModerator());
+      allow list: if existing().channelId in ['general', 'support'] || isModerator();
+      allow create: if isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isModerator()
+          || (incoming().channelId in ['general', 'support']
+            && incoming().userKey != 'adamfavipad_gmail_com'
+            && incoming().role == 'User'
+            && incoming().isAdminHighlight == false
+            && incoming().isSystemAlert == false
+            && incoming().pinned == false
+            && incoming().warned == false
+            && incoming().userKey == incoming().email.lower().replace('[^a-z0-9]', '_')
+            && isChatUnlocked()
+            && isAllowedInChat(incoming().userKey)
+            && isNotChatSanctioned(incoming().userKey))
+        );
+      allow update: if isModerator()
+        && isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().channelId == existing().channelId
+        && incoming().userKey == existing().userKey
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'warned', 'updatedAt']);
+      allow delete: if isModerator() && isValidId(messageId);
+    }
+
+    // 11. Active Chat Mutes & Bans (enforced live; Owners can sanction Admins, Owners immune)
+    match /chatSanctions/{userKey} {
+      allow get: if isValidId(userKey);
+      allow list: if isModerator();
+      allow create: if isValidId(userKey)
+        && !isOwnerKey(userKey)
+        && isValidChatSanction(incoming())
+        && incoming().userKey == userKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isOwner() || (isModerator() && !isTargetAdminKey(userKey)));
+      allow update: if isValidId(userKey)
+        && !isOwnerKey(userKey)
+        && isValidChatSanction(incoming())
+        && incoming().userKey == existing().userKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'username', 'type', 'durationLabel', 'expiresAt', 'reason', 'issuedBy', 'updatedAt'])
+        && (isOwner() || (isModerator() && !isTargetAdminKey(userKey)));
+      allow delete: if isValidId(userKey)
+        && !isOwnerKey(userKey)
+        && (isOwner() || (isModerator() && !isTargetAdminKey(userKey)));
+    }
+
+    // 12. Immutable Chat Moderation Logs
+    match /chatModLogs/{logId} {
+      allow get: if isModerator() && isValidId(logId);
+      allow list: if isModerator();
+      allow create: if isModerator()
+        && isValidId(logId)
+        && isValidChatModLog(incoming())
+        && (incoming().actorUid == request.auth.uid
+          || (incoming().actorUid == 'ai_automod' && incoming().actor == 'AI AutoMod'))
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 13. Permanent Owner-Delegated Staff Verification Grants (Owner-only writes, revocable anytime)
+    match /staffGrants/{emailKey} {
+      allow get: if isValidId(emailKey);
+      allow list: if isOwner();
+      allow create: if isOwner()
+        && isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidStaffGrant(incoming())
+        && incoming().email.lower().replace('[^a-z0-9]', '_') == emailKey
+        && incoming().verifiedBy == request.auth.token.email.lower()
+        && incoming().verifiedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner()
+        && isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidStaffGrant(incoming())
+        && incoming().email == existing().email
+        && incoming().verifiedAt == existing().verifiedAt
+        && incoming().verifiedBy == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'verifiedBy', 'updatedAt']);
+      allow delete: if isOwner() && isValidId(emailKey) && !isOwnerKey(emailKey);
+    }
+
+    // 14. Live Community Polls, Per-Voter Ballots & Staff-Only Follow-Up Feedback
+    match /polls/{pollId} {
+      allow get: if isValidId(pollId);
+      allow list: if existing().status in ['open', 'closed'] || isModerator();
+      allow create: if isModerator()
+        && isValidId(pollId)
+        && isValidPollDoc(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isModerator()
+        && isValidId(pollId)
+        && isValidPollDoc(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().options == existing().options
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'question', 'description', 'category', 'status',
+          'pinned', 'allowVoteChange', 'closesAt', 'updatedAt'
+        ]);
+      allow delete: if isModerator() && isValidId(pollId);
+
+      match /votes/{voterKey} {
+        allow get: if isValidId(pollId) && isValidId(voterKey);
+        allow list: if isValidId(pollId) && existing().pollId == pollId;
+        allow create: if isValidId(pollId)
+          && isValidId(voterKey)
+          && isValidPollVote(incoming())
+          && incoming().pollId == pollId
+          && incoming().voterKey == voterKey
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAllowedInChat(voterKey)
+          && isPollOpen(pollId);
+        allow update: if isValidId(pollId)
+          && isValidId(voterKey)
+          && isValidPollVote(incoming())
+          && incoming().pollId == existing().pollId
+          && incoming().voterKey == existing().voterKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['optionId', 'updatedAt'])
+          && isAllowedInChat(voterKey)
+          && isPollOpen(pollId)
+          && get(/databases/$(database)/documents/polls/$(pollId)).data.allowVoteChange == true;
+        allow delete: if isModerator() && isValidId(pollId) && isValidId(voterKey);
+      }
+
+      // Split Collection (Pillar 6): Written feedback is readable ONLY by verified staff
+      match /feedback/{voterKey} {
+        allow get: if isModerator() && isValidId(pollId) && isValidId(voterKey);
+        allow list: if isModerator() && isValidId(pollId) && existing().pollId == pollId;
+        allow create: if isValidId(pollId)
+          && isValidId(voterKey)
+          && isValidPollFeedback(incoming())
+          && incoming().pollId == pollId
+          && incoming().voterKey == voterKey
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAllowedInChat(voterKey)
+          && isPollOpen(pollId);
+        allow update: if isValidId(pollId)
+          && isValidId(voterKey)
+          && isValidPollFeedback(incoming())
+          && incoming().pollId == existing().pollId
+          && incoming().voterKey == existing().voterKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['voterName', 'optionId', 'responses', 'updatedAt'])
+          && isAllowedInChat(voterKey)
+          && isPollOpen(pollId)
+          && get(/databases/$(database)/documents/polls/$(pollId)).data.allowVoteChange == true;
+        allow delete: if isModerator() && isValidId(pollId) && isValidId(voterKey);
+      }
+    }
+
+    // 15. Customer Support Tickets & Live Ticket Threads (#support)
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId);
+      allow list: if existing().status in ['open', 'in_progress', 'resolved'] || isModerator();
+      allow create: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isModerator()
+          || (incoming().status == 'open'
+            && incoming().assignedStaffUid == ''
+            && incoming().assignedStaffName == ''
+            && isAllowedInChat(incoming().userKey)
+            && isNotChatSanctioned(incoming().userKey))
+        );
+      allow update: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().ticketNumber == existing().ticketNumber
+        && incoming().userKey == existing().userKey
+        && incoming().userName == existing().userName
+        && incoming().category == existing().category
+        && incoming().accountOrItem == existing().accountOrItem
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Verified Staff can claim, change status (including reopen), update nextSteps/summary/urgency/escalation
+          (isModerator()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'urgency', 'summary', 'escalatedToHuman',
+              'escalationReason', 'assignedStaffUid', 'assignedStaffName',
+              'nextSteps', 'updatedAt'
+            ]))
+          ||
+          // Tier 2: Whitelisted ticket owner (only while ticket is NOT in terminal 'resolved' state)
+          (existing().status != 'resolved'
+            && isAllowedInChat(existing().userKey)
+            && isNotChatSanctioned(existing().userKey)
+            && (
+              // Action: Escalate to human staff
+              (incoming().escalatedToHuman == true
+                && incoming().status == existing().status
+                && incoming().diff(existing()).affectedKeys().hasOnly(['escalatedToHuman', 'escalationReason', 'nextSteps', 'updatedAt']))
+              ||
+              // Action: Mark own ticket resolved
+              (incoming().status == 'resolved'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'nextSteps', 'updatedAt']))
+            ))
+        );
+      allow delete: if isModerator() && isValidId(ticketId);
+
+      // Master Gate (Pillar 1): Messages strictly require an existing parent supportTicket
+      match /messages/{messageId} {
+        allow get: if isValidId(ticketId) && isValidId(messageId);
+        allow list: if isValidId(ticketId) && existing().ticketId == ticketId;
+        allow create: if isValidId(ticketId)
+          && isValidId(messageId)
+          && isValidSupportMessage(incoming())
+          && incoming().ticketId == ticketId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/supportTickets/$(ticketId))
+          && (
+            isModerator()
+            || (incoming().senderType in ['user', 'bot', 'system']
+              && incoming().senderRole in ['User', 'Bot']
+              && get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.status != 'resolved'
+              && isAllowedInChat(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userKey)
+              && isNotChatSanctioned(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userKey))
+          );
+        allow update: if false;
+        allow delete: if isModerator() && isValidId(ticketId) && isValidId(messageId);
+      }
+    }
+
+    // 16. Terms of Copying Strikes (Owners can strike Admins; Owners permanently immune)
+    match /copyStrikes/{emailKey} {
+      allow get: if isValidId(emailKey);
+      allow list: if isModerator();
+      allow create: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidCopyStrike(incoming())
+        && incoming().emailKey == emailKey
+        && incoming().email.lower().replace('[^a-z0-9]', '_') == emailKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isOwner() || (isModerator() && !isTargetAdminKey(emailKey)));
+      allow update: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && isValidCopyStrike(incoming())
+        && incoming().emailKey == existing().emailKey
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Owners can review/update any non-owner (including Admins); staff can update non-admins
+          ((isOwner() || (isModerator() && !isTargetAdminKey(emailKey)))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'strikeCount', 'violationType', 'reason',
+              'leakLocation', 'adminNotes', 'enforcementMode', 'status',
+              'requiredTasks', 'completedTaskIds', 'deletionProof', 'sharedWithNote',
+              'pledgeText', 'agreedToTerms', 'submittedAt', 'adminFeedback',
+              'issuedByEmail', 'resolvedByEmail', 'resolvedAt', 'updatedAt'
+            ]))
+          ||
+          // Tier 2: Struck user (including struck Admins) submitting compliance proof
+          (existing().status in ['active', 'revision_requested']
+            && incoming().status == 'pending_review'
+            && incoming().agreedToTerms == true
+            && incoming().deletionProof.size() >= 10
+            && incoming().pledgeText.size() >= 5
+            && incoming().submittedAt > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'completedTaskIds', 'deletionProof', 'sharedWithNote',
+              'pledgeText', 'agreedToTerms', 'submittedAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(emailKey)
+        && !isOwnerKey(emailKey)
+        && (isOwner() || (isAdmin() && !isTargetAdminKey(emailKey)));
+    }
+
+    // 17. Admin/Owner Nuke Panel Directives (Owners can nuke Admins/all_admins/everyone; Owners immune)
+    match /nukeDirectives/{targetKey} {
+      allow get: if isAdmin() && isValidId(targetKey);
+      allow list: if isAdmin();
+      allow create: if isValidId(targetKey)
+        && !isOwnerKey(targetKey)
+        && isValidNukeDirective(incoming())
+        && incoming().targetKey == targetKey
+        && incoming().updatedAt == request.time
+        && (isOwner()
+          || (isAdmin()
+            && !(targetKey in ['__all_admins__', '__everyone__'])
+            && !isTargetAdminKey(targetKey)));
+      allow update: if isValidId(targetKey)
+        && !isOwnerKey(targetKey)
+        && isValidNukeDirective(incoming())
+        && incoming().targetKey == existing().targetKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'targetEmail', 'targetName', 'stopAllFunctions', 'removeAllHtml',
+          'iconPack', 'scriptMode', 'forceTrapScreen', 'trapMessage',
+          'inputJammer', 'visualChaos', 'wipeLocalNonce', 'updatedBy', 'updatedAt'
+        ])
+        && (isOwner()
+          || (isAdmin()
+            && !(targetKey in ['__all_admins__', '__everyone__'])
+            && !isTargetAdminKey(targetKey)));
+      allow delete: if isValidId(targetKey)
+        && !isOwnerKey(targetKey)
+        && (isOwner()
+          || (isAdmin()
+            && !(targetKey in ['__all_admins__', '__everyone__'])
+            && !isTargetAdminKey(targetKey)));
+    }
+  }
+}

@@ -1,0 +1,1225 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted RBAC document granting admin or moderator privileges to a verified user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator"]
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "WhitelistEntry": {
+      "title": "WhitelistEntry",
+      "description": "Email address explicitly allowed into adamx.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "addedByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "note",
+        "active",
+        "addedBy",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserRecord": {
+      "title": "UserRecord",
+      "description": "Registered adamx user profile, granular ban flags, role, and live session telemetry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["viewer", "moderator", "admin"]
+        },
+        "whitelisted": {
+          "type": "boolean"
+        },
+        "bans": {
+          "type": "object",
+          "description": "Granular ban flags for search, games, apps, history, settings, and full ban."
+        },
+        "banReason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "banExpiresAt": {
+          "type": "number",
+          "description": "Epoch milliseconds when ban expires, or 0 for permanent / no expiration."
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "currentSection": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "lastActivity": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "whitelisted",
+        "bans",
+        "banReason",
+        "banExpiresAt",
+        "online",
+        "currentSection",
+        "lastActivity",
+        "lastActiveAt",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Live top announcement banner displayed across adamx.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "style": {
+          "type": "string",
+          "enum": ["info", "warning", "urgent"]
+        },
+        "linkText": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "linkUrl": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "enabled",
+        "message",
+        "style",
+        "linkText",
+        "linkUrl",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "UpdateEntry": {
+      "title": "UpdateEntry",
+      "description": "Center update log patch note entry.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["feature", "fix", "security", "announcement", "games"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "version",
+        "dateLabel",
+        "description",
+        "category",
+        "pinned",
+        "published",
+        "authorUid",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative activity record.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["whitelist", "ban", "role", "announcement", "update", "config", "appeal", "strike"]
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "targetEmail": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "action",
+        "category",
+        "actorUid",
+        "actorEmail",
+        "targetEmail",
+        "details",
+        "createdAt"
+      ]
+    },
+    "SiteSettingsConfig": {
+      "title": "SiteSettingsConfig",
+      "description": "Global feature toggles, whitelist gate toggle, and maintenance mode settings.",
+      "type": "object",
+      "properties": {
+        "requireWhitelist": {
+          "type": "boolean"
+        },
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "allowBrowser": {
+          "type": "boolean"
+        },
+        "allowGames": {
+          "type": "boolean"
+        },
+        "allowApps": {
+          "type": "boolean"
+        },
+        "allowHistory": {
+          "type": "boolean"
+        },
+        "allowSettings": {
+          "type": "boolean"
+        },
+        "allowAppeals": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requireWhitelist",
+        "maintenanceMode",
+        "maintenanceMessage",
+        "allowBrowser",
+        "allowGames",
+        "allowApps",
+        "allowHistory",
+        "allowSettings",
+        "allowAppeals",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "DomainFilterConfig": {
+      "title": "DomainFilterConfig",
+      "description": "Global blocked domains and search keywords list.",
+      "type": "object",
+      "properties": {
+        "blockedDomains": {
+          "type": "array",
+          "description": "Up to 100 blocked hostnames."
+        },
+        "blockedKeywords": {
+          "type": "array",
+          "description": "Up to 100 blocked search keywords."
+        },
+        "blockMessage": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["blockedDomains", "blockedKeywords", "blockMessage", "updatedBy", "updatedAt"]
+    },
+    "SpotlightConfig": {
+      "title": "SpotlightConfig",
+      "description": "Admin-curated featured links shown across adamx.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Up to 12 featured link entries."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["items", "updatedBy", "updatedAt"]
+    },
+    "AppealRecord": {
+      "title": "AppealRecord",
+      "description": "User whitelist request note or ban appeal submitted to admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["whitelist_request", "ban_appeal"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "approved", "dismissed"]
+        },
+        "resolutionNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "kind",
+        "message",
+        "status",
+        "resolutionNote",
+        "resolvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatConfig": {
+      "title": "ChatConfig",
+      "description": "Global public chat controls including Lock Chat, Slow Mode, and Auto-Mod word filter.",
+      "type": "object",
+      "properties": {
+        "locked": { "type": "boolean" },
+        "slowModeSeconds": { "type": "number" },
+        "bannedWords": { "type": "array" },
+        "autoModAction": { "type": "string", "enum": ["censor", "block"] },
+        "aiAutoModEnabled": { "type": "boolean" },
+        "aiAutoModSensitivity": { "type": "string", "enum": ["relaxed", "balanced", "strict"] },
+        "aiAutoModAutoMute": { "type": "boolean" },
+        "aiAutoModCustomRules": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locked", "slowModeSeconds", "bannedWords", "autoModAction", "updatedBy", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message posted by a whitelisted adamx member or verified staff in #general, #support, or #staff-only.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string", "enum": ["general", "support", "staff-only"] },
+        "userKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Admin", "Mod", "User"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "pinned": { "type": "boolean" },
+        "isAdminHighlight": { "type": "boolean" },
+        "isSystemAlert": { "type": "boolean" },
+        "censored": { "type": "boolean" },
+        "warned": { "type": "boolean" },
+        "replyTo": {
+          "type": "object",
+          "description": "Optional quoted parent message snapshot when replying to another chat message.",
+          "properties": {
+            "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "userKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "username": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "role": { "type": "string", "enum": ["Owner", "Admin", "Mod", "User"] },
+            "text": { "type": "string", "minLength": 1, "maxLength": 240 }
+          },
+          "required": ["messageId", "userKey", "username", "role", "text"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "channelId",
+        "userKey",
+        "email",
+        "username",
+        "role",
+        "text",
+        "pinned",
+        "isAdminHighlight",
+        "isSystemAlert",
+        "censored",
+        "warned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatSanction": {
+      "title": "ChatSanction",
+      "description": "Active chat mute/timeout or chat ban enforced against a userKey.",
+      "type": "object",
+      "properties": {
+        "userKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["mute", "ban"] },
+        "durationLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "expiresAt": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "issuedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userKey",
+        "email",
+        "username",
+        "type",
+        "durationLabel",
+        "expiresAt",
+        "reason",
+        "issuedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatModLog": {
+      "title": "ChatModLog",
+      "description": "Immutable log of chat moderation actions.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "actor": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "severity": { "type": "string", "enum": ["info", "warning", "danger"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "target", "detail", "actor", "actorUid", "severity", "createdAt"]
+    },
+    "StaffGrant": {
+      "title": "StaffGrant",
+      "description": "Permanent Owner-approved delegated verification record for a promoted Admin or Moderator until explicitly revoked by the Owner.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 320
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "verifiedBy": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 320
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "active", "verifiedBy", "verifiedAt", "updatedAt"]
+    },
+    "PollRecord": {
+      "title": "PollRecord",
+      "description": "Live community poll created by verified adamx staff with 2 to 6 voting options.",
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "category": {
+          "type": "string",
+          "enum": ["general", "games", "features", "community"]
+        },
+        "options": {
+          "type": "array",
+          "description": "Bounded list of 2 to 6 poll choices, each with id (^[a-zA-Z0-9_\\-]+$) and label (1..100 chars)."
+        },
+        "followUpQuestions": {
+          "type": "array",
+          "description": "Optional bounded list of 0 to 4 open-text follow-up questions, each with id (1..32 chars), prompt (3..180 chars), showForOptionId ('all' or option id), and required (boolean)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "allowVoteChange": {
+          "type": "boolean"
+        },
+        "closesAt": {
+          "type": "number",
+          "description": "Epoch milliseconds when the poll automatically closes, or 0 for no automatic close."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdByRole": {
+          "type": "string",
+          "enum": ["Admin", "Mod"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "question",
+        "description",
+        "category",
+        "options",
+        "status",
+        "pinned",
+        "allowVoteChange",
+        "closesAt",
+        "createdByUid",
+        "createdByName",
+        "createdByRole",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Single vote cast by a whitelisted adamx member or verified staff member for a specific poll option (one vote document per voterKey per poll).",
+      "type": "object",
+      "properties": {
+        "pollId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "optionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["pollId", "voterKey", "optionId", "createdAt", "updatedAt"]
+    },
+    "PollFeedback": {
+      "title": "PollFeedback",
+      "description": "Private written follow-up responses submitted alongside a poll vote. Strictly readable only by verified adamx Admins and Moderators in the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "pollId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "optionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "responses": {
+          "type": "array",
+          "description": "Bounded list of 0 to 4 follow-up answers, each with questionId (1..32 chars), prompt (3..180 chars), and answer (0..600 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["pollId", "voterKey", "voterName", "optionId", "responses", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket logged from the #support triage assistant with issue details, urgency, handoff summary, and status tracking.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "userKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["proxy_site", "games", "account_whitelist", "stealth_setup", "chat_polls", "bug_report", "other"]
+        },
+        "urgency": {
+          "type": "string",
+          "enum": ["low", "normal", "high", "urgent"]
+        },
+        "accountOrItem": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 800
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved"]
+        },
+        "escalatedToHuman": {
+          "type": "boolean"
+        },
+        "escalationReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "assignedStaffUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedStaffName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "nextSteps": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ticketNumber",
+        "userKey",
+        "userName",
+        "category",
+        "urgency",
+        "accountOrItem",
+        "summary",
+        "status",
+        "escalatedToHuman",
+        "escalationReason",
+        "assignedStaffUid",
+        "assignedStaffName",
+        "nextSteps",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Immutable message inside a customer support ticket thread from the user, AI assistant, verified staff, or system.",
+      "type": "object",
+      "properties": {
+        "ticketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderType": {
+          "type": "string",
+          "enum": ["user", "bot", "staff", "system"]
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["User", "Bot", "Mod", "Admin"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ticketId", "senderType", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "CopyStrike": {
+      "title": "CopyStrike",
+      "description": "Terms of Copying strike enforcing required takedown actions (e.g., deleting an unauthorized about:blank script or cloak link) and admin verification before access is restored.",
+      "type": "object",
+      "properties": {
+        "emailKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "strikeCount": {
+          "type": "number",
+          "description": "Cumulative strike count for this account (1..100)."
+        },
+        "violationType": {
+          "type": "string",
+          "enum": ["about_blank_script", "cloak_bookmarklet", "private_link_share", "custom_copy_violation"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "leakLocation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "enforcementMode": {
+          "type": "string",
+          "enum": ["lockout", "warning"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending_review", "revision_requested", "resolved"]
+        },
+        "requiredTasks": {
+          "type": "array",
+          "description": "Bounded list of 1 to 8 takedown/compliance checklist items ({ id, label, required })."
+        },
+        "completedTaskIds": {
+          "type": "array",
+          "description": "Bounded list of up to 8 completed task IDs checked by the struck user."
+        },
+        "deletionProof": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "sharedWithNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "pledgeText": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "agreedToTerms": {
+          "type": "boolean"
+        },
+        "submittedAt": {
+          "type": "number"
+        },
+        "adminFeedback": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "issuedByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 320
+        },
+        "resolvedByEmail": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "resolvedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "emailKey",
+        "email",
+        "displayName",
+        "strikeCount",
+        "violationType",
+        "reason",
+        "leakLocation",
+        "adminNotes",
+        "enforcementMode",
+        "status",
+        "requiredTasks",
+        "completedTaskIds",
+        "deletionProof",
+        "sharedWithNote",
+        "pledgeText",
+        "agreedToTerms",
+        "submittedAt",
+        "adminFeedback",
+        "issuedByEmail",
+        "resolvedByEmail",
+        "resolvedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NukeDirective": {
+      "title": "NukeDirective",
+      "description": "Admin-only live Nuke Panel control directive targeting either all non-admin users (__all__) or a specific user emailKey.",
+      "type": "object",
+      "properties": {
+        "targetKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetEmail": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "targetName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "stopAllFunctions": {
+          "type": "boolean"
+        },
+        "removeAllHtml": {
+          "type": "boolean"
+        },
+        "iconPack": {
+          "type": "string",
+          "enum": ["none", "skull", "alert", "ghost", "ban", "glitch", "hidden"]
+        },
+        "scriptMode": {
+          "type": "string",
+          "enum": ["none", "gravity_fall", "mirror_flip", "runaway_ui", "scramble_text", "dvd_drift", "disco_pulse"]
+        },
+        "forceTrapScreen": {
+          "type": "string",
+          "enum": ["none", "bsod", "error_404", "fake_update", "terminated"]
+        },
+        "trapMessage": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "inputJammer": {
+          "type": "string",
+          "enum": ["none", "block_typing", "reverse_typing", "caps_chaos", "swap_clicks"]
+        },
+        "visualChaos": {
+          "type": "string",
+          "enum": ["none", "upside_down", "invert_colors", "extreme_blur", "earthquake", "tiny_shrink"]
+        },
+        "wipeLocalNonce": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "targetKey",
+        "targetEmail",
+        "targetName",
+        "stopAllFunctions",
+        "removeAllHtml",
+        "iconPack",
+        "scriptMode",
+        "forceTrapScreen",
+        "trapMessage",
+        "inputJammer",
+        "visualChaos",
+        "wipeLocalNonce",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted admin and moderator RBAC records keyed by Firebase Auth UID."
+    },
+    "/whitelist/{emailKey}": {
+      "schema": { "$ref": "#/entities/WhitelistEntry" },
+      "description": "Whitelisted emails permitted into adamx, keyed by normalized email key."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "User directory, granular ban flags, role mirror, and live activity status."
+    },
+    "/announcements/{docId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Live top announcement banner configuration (docId = 'current')."
+    },
+    "/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/UpdateEntry" },
+      "description": "Center update log patch notes and announcements."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail of administrative actions."
+    },
+    "/siteConfig/settings": {
+      "schema": { "$ref": "#/entities/SiteSettingsConfig" },
+      "description": "Global feature toggles, whitelist enforcement, and maintenance mode."
+    },
+    "/siteConfig/filters": {
+      "schema": { "$ref": "#/entities/DomainFilterConfig" },
+      "description": "Blocked domains and search keywords enforced in adamx browser."
+    },
+    "/siteConfig/spotlight": {
+      "schema": { "$ref": "#/entities/SpotlightConfig" },
+      "description": "Admin-curated featured links across adamx."
+    },
+    "/appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/AppealRecord" },
+      "description": "Pending whitelist requests and ban appeals from users."
+    },
+    "/chatConfig/global": {
+      "schema": { "$ref": "#/entities/ChatConfig" },
+      "description": "Global public chat settings (Lock Chat, Slow Mode, Auto-Mod filter)."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time public chat messages across #general, #support, and #staff-only."
+    },
+    "/chatSanctions/{userKey}": {
+      "schema": { "$ref": "#/entities/ChatSanction" },
+      "description": "Active chat mutes and chat bans enforced against real users."
+    },
+    "/chatModLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ChatModLog" },
+      "description": "Immutable log of chat moderation actions."
+    },
+    "/staffGrants/{emailKey}": {
+      "schema": { "$ref": "#/entities/StaffGrant" },
+      "description": "Permanent Owner-verified staff grants keyed by normalized email key until revoked by Owner."
+    },
+    "/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/PollRecord" },
+      "description": "Live community polls created and managed by verified adamx staff."
+    },
+    "/polls/{pollId}/votes/{voterKey}": {
+      "schema": { "$ref": "#/entities/PollVote" },
+      "description": "Per-voter single ballot records for each live poll."
+    },
+    "/polls/{pollId}/feedback/{voterKey}": {
+      "schema": { "$ref": "#/entities/PollFeedback" },
+      "description": "Staff-only private written follow-up feedback submitted with a poll vote."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets logged via #support AI triage with status tracking and human handoff."
+    },
+    "/supportTickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Immutable live conversation thread messages belonging to a support ticket."
+    },
+    "/copyStrikes/{emailKey}": {
+      "schema": { "$ref": "#/entities/CopyStrike" },
+      "description": "Active and resolved Terms of Copying strikes keyed by normalized user email key."
+    },
+    "/nukeDirectives/{targetKey}": {
+      "schema": { "$ref": "#/entities/NukeDirective" },
+      "description": "Admin-only Nuke Panel live control directives keyed by __all__ or normalized user emailKey."
+    }
+  }
+}
